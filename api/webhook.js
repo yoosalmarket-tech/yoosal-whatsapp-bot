@@ -101,10 +101,11 @@ module.exports=async(req,res)=>{
     const labels={image:'صورة',video:'فيديو',audio:'رسالة صوتية',document:'مستند',sticker:'ملصق',location:'موقع',contacts:'جهة اتصال',contact:'جهة اتصال'};
     const text=echo.text?.body||echo.image?.caption||echo.video?.caption||echo.document?.caption;
     if(!text&&!labels[type]&&!Array.isArray(echo.contacts))continue;
-    await db('rpc/yoosal_bot_set_mode','POST',{p_phone:recipient,p_mode:'human',p_reason:'manual_whatsapp_reply',p_actor:'whatsapp_business_app'});
     if(typeof echo.id==='string'&&echo.id.length<250){
      const existing=await db('yoosal_bot_outbox?meta_id=eq.'+encodeURIComponent(echo.id)+'&select=id&limit=1');
-     if(!existing?.length)await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body:String(text||'['+(labels[type]||'جهة اتصال')+']').slice(0,4096),message_type:'human',media_type:labels[type]?type:null,...mediaFields(echo)},'resolution=ignore-duplicates,return=minimal');
+     if(existing?.length)continue;
+     await db('rpc/yoosal_bot_set_mode','POST',{p_phone:recipient,p_mode:'human',p_reason:'manual_whatsapp_reply',p_actor:'whatsapp_business_app'});
+     await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body:String(text||'['+(labels[type]||'جهة اتصال')+']').slice(0,4096),message_type:'human',media_type:labels[type]?type:null,...mediaFields(echo)},'resolution=ignore-duplicates,return=minimal');
     }
     console.info('Manual WhatsApp message detected; chat paused');
    }
