@@ -122,3 +122,25 @@ body{font-family:'Thmanyah UI','Thmanyah Sans',Cairo,Tahoma,Arial,sans-serif}h1,
  .chat-console-detail .bubble{font-size:14px}
  .chat-composer{flex-shrink:0}
 }
+
+/* Compact controls and authenticated media previews */
+#chatConsoleTitle{display:inline;vertical-align:middle}
+.chat-rename{display:inline-grid;place-items:center;vertical-align:middle;margin:0 5px;padding:0;width:25px;height:25px;font-size:17px;line-height:1;border:0;background:transparent;box-shadow:none}
+.chat-console-detail .bubble .message-link{color:#1f5276;text-decoration:underline;overflow-wrap:anywhere;word-break:break-word}
+.chat-media{display:block;max-width:100%;width:min(260px,100%);max-height:280px;object-fit:contain;border-radius:8px}
+audio.chat-media{min-width:180px;width:min(250px,100%);height:42px}
+.shared-contact{display:grid;gap:4px;min-width:120px;padding:4px}
+.chat-composer{grid-template-columns:32px 32px minmax(0,1fr) auto;gap:5px}
+.chat-composer .chat-attach,.chat-composer .chat-record{width:32px;min-height:36px;padding:0;font-size:19px;line-height:1;border:0;box-shadow:none}
+.attachment-preview{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;overflow-wrap:anywhere;min-width:0}
+.attachment-preview button{min-height:25px;padding:0 10px}
+@media(max-width:760px){
+ .chat-thread-back{flex:0 0 34px;width:34px;height:34px;min-height:34px;padding:0;border-radius:9px;justify-content:center}
+ .chat-thread-back:before{font-size:18px}
+ .chat-console-detail .card-heading{padding:6px 8px}
+ .chat-console-detail .card-heading h2{font-size:17px}
+ .chat-info{padding:4px 6px}
+ .chat-composer{padding:6px;gap:4px}
+ .chat-composer button:not(.chat-attach):not(.chat-record){padding:8px 10px;font-size:13px}
+ .chat-composer textarea{padding:9px 8px}
+}
