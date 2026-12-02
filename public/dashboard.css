@@ -91,3 +91,34 @@ body{font-family:'Thmanyah UI','Thmanyah Sans',Cairo,Tahoma,Arial,sans-serif}h1,
  .topbar .breadcrumb{min-width:0}
  .topbar .website-link{flex-shrink:0}
 }
+
+/* Conversation-first workspace. Explicit direction for alignment, text follows content. */
+.chat-console-detail .chat{direction:ltr}
+.chat-console-detail .bubble{align-self:flex-start;text-align:start;unicode-bidi:plaintext;direction:rtl;border-radius:12px 12px 12px 4px}
+.chat-console-detail .bubble.out{align-self:flex-end;border-radius:12px 12px 4px 12px}
+.chat-console-detail .bubble.reaction{font-size:20px;padding:3px 9px}
+.chat-day{align-self:center;background:#fff9;border-radius:12px;padding:3px 10px;font-size:11px;color:#626a81}
+.chat-console-detail #chatConsoleHint,.chat-console-detail #chatConsoleDetail>.notice{display:none}
+.chat-rename{font-size:10px;padding:2px 6px;margin-top:2px;border-radius:7px}
+.chat-info{padding:4px 9px;font-size:16px;line-height:1.2}
+.chat-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:9px 12px;background:#fff;border-top:1px solid var(--line);direction:rtl;align-items:center}
+.chat-composer textarea{resize:none;min-height:42px;max-height:100px;font-size:16px;line-height:1.5;padding:9px 12px}
+.chat-composer button{min-height:42px;padding:8px 14px}
+.chat-composer .statusline{grid-column:1/-1;font-size:11px}
+.chat-composer .statusline:empty{display:none}
+@media(max-width:760px){
+ body:has([data-page="chats"]:not([hidden]) .chat-thread-open) .topbar{display:none}
+ .chat-console.chat-thread-open{inset:0}
+ .chat-console-detail .card-heading{flex-shrink:0;padding:8px 10px;gap:7px}
+ .chat-console-detail .card-heading>div{flex:1;min-width:0}
+ .chat-console-detail .card-heading h2{font-size:18px;line-height:1.3}
+ .chat-thread-back{margin:0;align-self:center;font-size:0;padding:8px;min-width:36px;min-height:36px}
+ .chat-thread-back:before{content:'→';font-size:21px}
+ #chatConsolePhone{font-size:11px}
+ #chatConsoleBadge{font-size:10px;padding:3px 6px}
+ .chat-console-detail .actions{margin:4px 10px;gap:6px}
+ .chat-console-detail .actions>*{min-height:32px;padding:6px;font-size:11px}
+ .chat-console-detail .chat{margin-top:3px;padding:10px}
+ .chat-console-detail .bubble{font-size:14px}
+ .chat-composer{flex-shrink:0}
+}
