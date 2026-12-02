@@ -1,13 +1,13 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let rows=[],selected=null,loaded=false,loading=false,botConfig=null,configLoading=false,configDirty=false,currentPage='overview',member=null;
-let chatRows=[],activeChatPhone=null,chatLoading=false,activeChatMode='auto',leadMode='auto';
+let chatRows=[],activeChatPhone=null,chatLoading=false,activeChatMode='auto',leadMode='auto',returnToRequest=false,requestScroll=0,leadHistoryVersion=0;
 const deliveryNames={sending:'قيد الإرسال',accepted:'قبله واتساب',sent:'تم الإرسال',delivered:'تم التسليم',read:'تمت القراءة',failed:'فشل الإرسال',uncertain:'تسليم غير مؤكد'};
 const statusNames={new:'طلب جديد',contacted:'تم التواصل',closed:'مغلق'};
 const date=v=>new Date(v).toLocaleString('ar-PS',{dateStyle:'short',timeStyle:'short'});
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 async function api(method='GET',body,path=''){const r=await fetch('/api/dashboard'+path,{method,credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||'Request failed');e.status=r.status;throw e;}return d;}
-function showLogin(){document.getElementById('dashboardTypography')?.remove();document.querySelector('.chat-console').classList.remove('chat-thread-open');member=null;chatRows=[];activeChatPhone=null;activeChatMode='auto';leadMode='auto';$('chatIndex').replaceChildren();$('chatConsoleHistory').replaceChildren();$('chatConsoleEmpty').hidden=false;$('chatConsoleDetail').hidden=true;$('chatIndexStatus').textContent='';$('chatToggleStatus').textContent='';$('leadTakeoverState').textContent='';$('staffList').replaceChildren();$('staffForm').reset();$('staffState').textContent='';document.querySelectorAll('[data-owner-only]').forEach(e=>e.hidden=true);document.body.classList.remove('authenticated');$('sidebar').hidden=true;$('topbar').hidden=true;$('loginBrand').hidden=false;closeSidebar();currentPage='overview';$('recentRequests').replaceChildren();$('deliveryChart').replaceChildren();$('requestLegend').replaceChildren();$('requestTotal').textContent='0';botConfig=null;configDirty=false;$('botSettings').open=false;$('configEditor').hidden=true;$('responseFields').replaceChildren();$('serviceFields').replaceChildren();$('configState').textContent='';loaded=false;rows=[];selected=null;$('login').hidden=false;$('app').hidden=true;$('logout').hidden=true;$('password').value='';$('list').replaceChildren();$('chat').replaceChildren();$('alerts').replaceChildren();$('deliveryStats').replaceChildren();$('notes').value='';$('info').textContent='';$('details').textContent='';$('business').textContent='';$('detail').hidden=true;$('empty').hidden=false;}
+function showLogin(){returnToRequest=false;leadHistoryVersion++;document.querySelector('[data-page="requests"]').classList.remove('request-detail-open');document.getElementById('dashboardTypography')?.remove();document.querySelector('.chat-console').classList.remove('chat-thread-open');member=null;chatRows=[];activeChatPhone=null;activeChatMode='auto';leadMode='auto';$('chatIndex').replaceChildren();$('chatConsoleHistory').replaceChildren();$('chatConsoleEmpty').hidden=false;$('chatConsoleDetail').hidden=true;$('chatIndexStatus').textContent='';$('chatToggleStatus').textContent='';$('leadTakeoverState').textContent='';$('staffList').replaceChildren();$('staffForm').reset();$('staffState').textContent='';document.querySelectorAll('[data-owner-only]').forEach(e=>e.hidden=true);document.body.classList.remove('authenticated');$('sidebar').hidden=true;$('topbar').hidden=true;$('loginBrand').hidden=false;closeSidebar();currentPage='overview';$('recentRequests').replaceChildren();$('deliveryChart').replaceChildren();$('requestLegend').replaceChildren();$('requestTotal').textContent='0';botConfig=null;configDirty=false;$('botSettings').open=false;$('configEditor').hidden=true;$('responseFields').replaceChildren();$('serviceFields').replaceChildren();$('configState').textContent='';loaded=false;rows=[];selected=null;$('login').hidden=false;$('app').hidden=true;$('logout').hidden=true;$('password').value='';$('list').replaceChildren();$('chat').replaceChildren();$('alerts').replaceChildren();$('deliveryStats').replaceChildren();$('notes').value='';$('info').textContent='';$('details').textContent='';$('business').textContent='';$('detail').hidden=true;$('empty').hidden=false;}
 function loadDashboardTypography(){
  if(document.getElementById('dashboardTypography'))return;
  const link=document.createElement('link');link.id='dashboardTypography';link.rel='stylesheet';link.href='/api/dashboard?view=typography';
@@ -17,8 +17,18 @@ function showApp(){loadDashboardTypography();const first=!loaded;loaded=true;doc
 function render(){const q=$('search').value.trim().toLowerCase(),filter=$('filter').value;const list=$('list');list.replaceChildren();const filtered=rows.filter(r=>(!filter||r.status===filter)&&[r.name,r.business,r.phone,r.service].some(x=>String(x||'').toLowerCase().includes(q)));
 if(!filtered.length){list.append(el('p','ما في طلبات مطابقة.','muted'));return;}
 for(const r of filtered){const b=el('button',undefined,'item'+(r.message_id===selected?' active':''));b.type='button';const body=el('div');body.append(el('strong',r.business),el('div',r.name+' · '+r.service,'muted'),el('small',date(r.created_at),'muted'));b.append(body,el('span',statusNames[r.status]||r.status,'tag '+r.status));b.addEventListener('click',()=>select(r));list.append(b);}}
-async function select(r){selected=r.message_id;leadMode='auto';$('leadTakeover').disabled=true;$('leadTakeoverState').textContent='';render();$('empty').hidden=true;$('detail').hidden=false;$('business').textContent=r.business;$('info').textContent=r.name+' · '+r.service+'\n+'+r.phone+' · '+date(r.created_at);$('details').textContent=r.details;$('status').value=r.status;$('notes').value=r.notes||'';$('saveState').textContent='';$('whatsapp').href='https://wa.me/'+r.phone;$('chat').replaceChildren(el('p','جاري تحميل المحادثة...','muted'));const id=r.message_id;
-try{const data=await api('GET',null,'?phone='+encodeURIComponent(r.phone));if(selected!==id)return;leadMode=data.mode||'auto';renderLeadTakeover();$('leadTakeover').disabled=false;$('chat').replaceChildren();if(!data.history.length)$('chat').append(el('p','لا يوجد سجل محادثة متاح لهذا العميل.','muted'));for(const m of data.history){const b=el('div',m.body,'bubble '+m.direction);b.append(el('small',(m.direction==='out'?'رد البوت':'العميل')+' · '+date(m.created_at)+(m.delivery?' · '+(deliveryNames[m.delivery.status]||m.delivery.status):'')));$('chat').append(b);}renderRatings($('chat'),data.ratings);$('chat').scrollTop=$('chat').scrollHeight;}catch(e){if(e.status===401)showLogin();else if(selected===id)$('chat').replaceChildren(el('p','تعذّر تحميل سجل المحادثة.','error'));}}
+async function select(r){selected=r.message_id;document.querySelector('[data-page="requests"]').classList.add('request-detail-open');if(matchMedia('(max-width:760px)').matches)window.scrollTo(0,0);leadMode='auto';$('leadTakeover').disabled=true;$('leadTakeoverState').textContent='';render();$('empty').hidden=true;$('detail').hidden=false;$('business').textContent=r.business;$('info').textContent=r.name+' · '+r.service+'\n+'+r.phone+' · '+date(r.created_at);$('details').textContent=r.details;$('status').value=r.status;$('notes').value=r.notes||'';$('saveState').textContent='';$('whatsapp').href='https://wa.me/'+r.phone;await loadLeadHistory(r);
+}
+async function loadLeadHistory(r){
+ const id=r.message_id,version=++leadHistoryVersion,log=$('chat');
+ log.replaceChildren(el('p','جاري تحميل المحادثة...','muted'));
+ try{
+  const data=await api('GET',null,'?phone='+encodeURIComponent(r.phone));if(selected!==id||version!==leadHistoryVersion)return;
+  leadMode=data.mode||'auto';renderLeadTakeover();$('leadTakeover').disabled=false;
+  renderMessageHistory(log,data);log.scrollTop=log.scrollHeight;
+ }catch(e){if(e.status===401)showLogin();else if(selected===id&&version===leadHistoryVersion)log.replaceChildren(el('p','تعذّر تحميل سجل المحادثة.','error'));}
+}
+
 function renderHealth(d){const stats=$('deliveryStats');stats.replaceChildren();for(const [key,label] of Object.entries(deliveryNames)){const c=el('div',undefined,'card');c.append(el('div',label,'muted'),el('div',String(d.delivery?.[key]||0),'metric'));stats.append(c);}const alerts=$('alerts');alerts.replaceChildren();if(!d.alerts?.length)alerts.append(el('p','لا توجد تنبيهات مسجلة.','muted'));for(const a of d.alerts||[]){const title=a.kind==='webhook'?'خطأ في الخادم':deliveryNames[a.kind]||'تنبيه';alerts.append(el('p',title+' · '+a.code+' · '+date(a.created_at),'error'));}}
 async function refresh(){if(loading)return;loading=true;$('refresh').disabled=true;try{const d=await api();member=d.member;document.querySelectorAll('[data-owner-only]').forEach(e=>e.hidden=member?.role!=='owner');$('memberName').textContent=member?.name||'المستخدم';$('memberRole').textContent=member?.role==='owner'?'إدارة واتساب':'خدمة العملاء';showApp();if(member?.role!=='owner'&&!['overview','requests','chats'].includes(currentPage))navigate('overview');renderHealth(d);rows=d.leads;renderOverview(d);$('countChat').textContent=d.conversations;$('countService').textContent=rows.filter(x=>!['استشارة مجانية','التواصل مع الفريق'].includes(x.service)).length;$('countConsult').textContent=rows.filter(x=>x.service==='استشارة مجانية').length;$('countNew').textContent=rows.filter(x=>x.status==='new').length;$('last').textContent='آخر تحديث: '+new Date().toLocaleTimeString('ar-PS')+(d.limited?' · أحدث 200 طلب / حتى 1000 محادثة':'');render();if(currentPage==='chats')loadChats();}catch(e){if(e.status===401)showLogin();else if(loaded)$('last').textContent='تعذّر التحديث. حاول مرة ثانية.';else $('loginError').textContent='تعذّر الاتصال بلوحة التحكم.';}finally{loading=false;$('refresh').disabled=false;}}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBtn').disabled=true;$('loginError').textContent='';try{await api('POST',{action:'login',email:$('email').value,password:$('password').value});$('password').value='';await refresh();}catch(e){$('loginError').textContent=e.status===401?'البريد الإلكتروني أو كلمة المرور غير صحيحة.':'تعذّر تسجيل الدخول. تأكد من إعداد الحساب.';}finally{$('loginBtn').disabled=false;}});
@@ -32,6 +42,7 @@ function closeSidebar(){$('sidebar').classList.remove('open');$('backdrop').hidd
 function openSidebar(){$('sidebar').classList.add('open');$('backdrop').hidden=false;$('mobileMenu').setAttribute('aria-expanded','true');}
 function navigate(page){
  if(!Object.hasOwn(pageTitles,page)||(!['overview','requests','chats'].includes(page)&&member?.role!=='owner'))return;
+ if(page!=='chats'){returnToRequest=false;document.querySelector('.chat-thread-back')?.classList.remove('from-request');}
  currentPage=page;const panel=['responses','services'].includes(page)?'config':page;
  document.querySelectorAll('[data-page]').forEach(e=>e.hidden=e.dataset.page!==panel);
  document.querySelectorAll('.sidebar [data-nav]').forEach(e=>{const active=e.dataset.nav===page;e.classList.toggle('active',active);if(active)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current');});
@@ -117,7 +128,7 @@ function renderChats(){
   const info=el('div');info.append(el('strong',r.displayName||r.business||r.name||'عميل واتساب'),el('div','+'+r.phone,'muted'));
   if(r.preview)info.append(el('small',r.preview.slice(0,75),'muted'));
   const indicator=el('span',r.mode==='human'?'تدخل بشري':'رد آلي','tag '+(r.mode==='human'?'contacted':'new'));
-  b.append(info,indicator);b.addEventListener('click',()=>openChat(r));list.append(b);
+  b.append(info,indicator);b.addEventListener('click',()=>{returnToRequest=false;chatBack.classList.remove('from-request');chatBack.setAttribute('aria-label','العودة إلى قائمة المحادثات');openChat(r);});list.append(b);
  }
 }
 async function loadChats(){
@@ -157,6 +168,21 @@ function messageBody(bubble,m){
   if(m.body&&!/^\[.*\]$/.test(m.body)){const caption=el('div');linkified(caption,m.body);bubble.append(caption);}
  }else{linkified(bubble,m.body);}
 }
+function renderMessageHistory(log,data){
+  log.replaceChildren();
+  if(!data.history.length)log.append(el('p','لا يوجد سجل رسائل بعد.','muted'));
+  let day='';
+  for(const m of data.history){
+   if(m.body==='[رسالة من فريق يوصل]')continue;
+   const dt=new Date(m.created_at),key=dt.toLocaleDateString('ar-PS');
+   if(key!==day){day=key;log.append(el('div',key,'chat-day'));}
+   const bubble=el('div',undefined,'bubble '+m.direction+(m.media_type==='reaction'?' reaction':''));messageBody(bubble,m);
+   const caption=(m.direction==='out'&&m.message_type!=='human'?'البوت · ':'')+dt.toLocaleTimeString('ar-PS',{hour:'numeric',minute:'2-digit'})+(m.edited_at?' · تم التعديل':'')+(m.delivery?' · '+(deliveryNames[m.delivery.status]||m.delivery.status):'');
+   bubble.append(el('small',caption));log.append(bubble);
+  }
+  renderRatings(log,data.ratings);
+
+}
 async function openChat(r,quiet=false){
  const previousLog=$('chatConsoleHistory'),previousScroll=previousLog.scrollTop,wasAtBottom=previousLog.scrollHeight-previousLog.clientHeight-previousScroll<48;
  const phone=r.phone,changed=activeChatPhone!==phone;activeChatPhone=phone;if(changed){composerInput.value='';composerStatus.textContent='';pendingManual=null;clearAttachment();}
@@ -172,18 +198,7 @@ async function openChat(r,quiet=false){
   const data=await api('GET',null,'?phone='+encodeURIComponent(phone));
   if(activeChatPhone!==phone)return;
   activeChatMode=data.mode||'auto';renderChatMode();
-  const log=$('chatConsoleHistory');log.replaceChildren();
-  if(!data.history.length)log.append(el('p','لا يوجد سجل رسائل بعد.','muted'));
-  let day='';
-  for(const m of data.history){
-   if(m.body==='[رسالة من فريق يوصل]')continue;
-   const dt=new Date(m.created_at),key=dt.toLocaleDateString('ar-PS');
-   if(key!==day){day=key;log.append(el('div',key,'chat-day'));}
-   const bubble=el('div',undefined,'bubble '+m.direction+(m.media_type==='reaction'?' reaction':''));messageBody(bubble,m);
-   const caption=(m.direction==='out'&&m.message_type!=='human'?'البوت · ':'')+dt.toLocaleTimeString('ar-PS',{hour:'numeric',minute:'2-digit'})+(m.edited_at?' · تم التعديل':'')+(m.delivery?' · '+(deliveryNames[m.delivery.status]||m.delivery.status):'');
-   bubble.append(el('small',caption));log.append(bubble);
-  }
-  renderRatings(log,data.ratings);
+  const log=$('chatConsoleHistory');renderMessageHistory(log,data);
   if(!quiet||wasAtBottom)log.scrollTop=log.scrollHeight;else log.scrollTop=previousScroll;
  }catch(e){if(e.status===401)showLogin();else if(activeChatPhone===phone)$('chatConsoleHistory').replaceChildren(el('p','تعذّر تحميل سجل المحادثة.','error'));}
 }
@@ -251,13 +266,29 @@ composer.addEventListener('submit',async e=>{
  }catch(e){if(e.status===401)showLogin();else if(activeChatPhone===phone)composerStatus.textContent=e.status===409||e.status===429?e.message:'تعذّر تأكيد الإرسال؛ حاول بنفس النص للتحقق دون تكرار.';}
  finally{sendingManual=false;composerSend.disabled=false;}
 });
+const requestPage=document.querySelector('[data-page="requests"]');
+const requestBack=el('button','→  طلبات العملاء','secondary request-back');
+requestBack.type='button';$('detail').prepend(requestBack);
+requestBack.addEventListener('click',()=>{
+ selected=null;leadHistoryVersion++;requestPage.classList.remove('request-detail-open');$('detail').hidden=true;$('empty').hidden=false;render();window.scrollTo(0,0);
+});
+const openLeadChat=el('button','فتح المحادثة الكاملة','secondary open-lead-chat');
+openLeadChat.type='button';$('chat').before(openLeadChat);
+openLeadChat.addEventListener('click',()=>{
+ const lead=rows.find(r=>r.message_id===selected);if(!lead)return;
+ const known=chatRows.find(r=>r.phone===lead.phone);
+ returnToRequest=true;requestScroll=window.scrollY;chatBack.classList.add('from-request');chatBack.setAttribute('aria-label','العودة إلى طلب العميل');
+ navigate('chats');openChat({...known,phone:lead.phone,business:known?.business||lead.business,name:known?.name||lead.name,mode:known?.mode||leadMode});
+});
 chatBack.addEventListener('click',()=>{
+ const backToRequest=returnToRequest;returnToRequest=false;chatBack.classList.remove('from-request');chatBack.setAttribute('aria-label','العودة إلى قائمة المحادثات');
  activeChatPhone=null;clearAttachment();
  document.querySelector('.chat-console').classList.remove('chat-thread-open');
  $('chatConsoleDetail').hidden=true;
  $('chatConsoleEmpty').hidden=false;
  $('chatConsoleHistory').replaceChildren();
  renderChats();
+ if(backToRequest){navigate('requests');const lead=rows.find(r=>r.message_id===selected);if(lead)loadLeadHistory(lead);window.scrollTo(0,requestScroll);return;}
  $('reloadChats').focus({preventScroll:true});
 });
 $('reloadChats').addEventListener('click',loadChats);
