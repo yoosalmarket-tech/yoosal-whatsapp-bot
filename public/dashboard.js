@@ -130,13 +130,14 @@ async function loadChats(){
  finally{chatLoading=false;$('reloadChats').disabled=false;}
 }
 async function openChat(r,quiet=false){
+ const previousLog=$('chatConsoleHistory'),previousScroll=previousLog.scrollTop,wasAtBottom=previousLog.scrollHeight-previousLog.clientHeight-previousScroll<48;
  const phone=r.phone,changed=activeChatPhone!==phone;activeChatPhone=phone;if(changed){composerInput.value='';composerStatus.textContent='';pendingManual=null;}
  document.querySelector('.chat-console').classList.add('chat-thread-open');
  $('chatConsoleEmpty').hidden=true;$('chatConsoleDetail').hidden=false;
  $('chatConsoleTitle').textContent=r.displayName||r.business||r.name||'عميل واتساب';
  $('chatConsolePhone').textContent='+'+phone;
  $('chatWhatsApp').href='https://wa.me/'+phone;
- $('chatConsoleHistory').replaceChildren(el('p','جاري تحميل المحادثة...','muted'));
+ if(!quiet)$('chatConsoleHistory').replaceChildren(el('p','جاري تحميل المحادثة...','muted'));
  $('chatToggleStatus').textContent='';
  activeChatMode=r.mode||'auto';renderChatMode();renderChats();
  try{
@@ -155,7 +156,7 @@ async function openChat(r,quiet=false){
    bubble.append(el('small',caption));log.append(bubble);
   }
   renderRatings(log,data.ratings);
-  if(!quiet)log.scrollTop=log.scrollHeight;
+  if(!quiet||wasAtBottom)log.scrollTop=log.scrollHeight;else log.scrollTop=previousScroll;
  }catch(e){if(e.status===401)showLogin();else if(activeChatPhone===phone)$('chatConsoleHistory').replaceChildren(el('p','تعذّر تحميل سجل المحادثة.','error'));}
 }
 $('chatToggle').addEventListener('click',async()=>{
