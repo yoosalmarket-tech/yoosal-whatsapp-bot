@@ -185,7 +185,7 @@ chatBack.addEventListener('click',()=>{
  $('chatConsoleEmpty').hidden=false;
  $('chatConsoleHistory').replaceChildren();
  renderChats();
- $('chatSearch').focus({preventScroll:true});
+ $('reloadChats').focus({preventScroll:true});
 });
 $('reloadChats').addEventListener('click',loadChats);
 $('chatSearch').addEventListener('input',renderChats);
