@@ -64,7 +64,7 @@ async function adminAuth(method,path,body){
 const staffFields='user_id,name,email,active,created_at';
 function session(req){const m=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='));return m?m.slice(cookie.length+1):'';}
 function setSession(res,value,age){res.setHeader('Set-Cookie',cookie+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+age);}
-async function bodyOf(req){if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return req.body;const raw=typeof req.body==='string'?req.body:Buffer.isBuffer(req.body)?req.body.toString():'';if(raw.length>50000)throw Error('Invalid body');return raw?JSON.parse(raw):{};}
+async function bodyOf(req){if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return req.body;const raw=typeof req.body==='string'?req.body:Buffer.isBuffer(req.body)?req.body.toString():'';if(raw.length>3600000)throw Error('Invalid body');return raw?JSON.parse(raw):{};}
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Vary','Cookie');
  if(!base()||!authKey()||!adminEmail()||!process.env.SUPABASE_SERVICE_ROLE_KEY)return res.status(503).json({error:'Dashboard configuration required'});
@@ -184,7 +184,7 @@ module.exports=async(req,res)=>{
    return rows.length?res.status(200).json({ok:true}):res.status(404).json({error:'Enquiry not found'});
   }
   return res.status(400).json({error:'Invalid action'});
- }catch(e){console.error('Dashboard request failed');return res.status(500).json({error:'Request failed'});}
+ }catch(e){console.error('Dashboard request failed');if(res.headersSent){res.end();return;}return res.status(500).json({error:'Request failed'});}
 };
 module.exports.authorized=authorized;
 module.exports.access=access;
