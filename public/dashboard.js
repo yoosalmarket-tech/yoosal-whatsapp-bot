@@ -105,11 +105,11 @@ function renderChatMode(){
 function renderChats(){
  const q=$('chatSearch').value.trim().toLowerCase(),filter=$('chatFilter').value;
  const list=$('chatIndex');list.replaceChildren();
- const filtered=chatRows.filter(r=>(!filter||filter===r.mode)&&[r.phone,r.business,r.name,r.preview].some(x=>String(x||'').toLowerCase().includes(q)));
+ const filtered=chatRows.filter(r=>(!filter||filter===r.mode)&&[r.phone,r.displayName,r.business,r.name,r.preview].some(x=>String(x||'').toLowerCase().includes(q)));
  if(!filtered.length){list.append(el('p','لا توجد محادثات مطابقة.','muted'));return;}
  for(const r of filtered){
   const b=el('button',undefined,'item'+(r.phone===activeChatPhone?' active':''));b.type='button';
-  const info=el('div');info.append(el('strong',r.business||r.name||'عميل واتساب'),el('div','+'+r.phone,'muted'));
+  const info=el('div');info.append(el('strong',r.displayName||r.business||r.name||'عميل واتساب'),el('div','+'+r.phone,'muted'));
   if(r.preview)info.append(el('small',r.preview.slice(0,75),'muted'));
   const indicator=el('span',r.mode==='human'?'تدخل بشري':'رد آلي','tag '+(r.mode==='human'?'contacted':'new'));
   b.append(info,indicator);b.addEventListener('click',()=>openChat(r));list.append(b);
@@ -130,10 +130,10 @@ async function loadChats(){
  finally{chatLoading=false;$('reloadChats').disabled=false;}
 }
 async function openChat(r,quiet=false){
- const phone=r.phone;activeChatPhone=phone;
+ const phone=r.phone,changed=activeChatPhone!==phone;activeChatPhone=phone;if(changed){composerInput.value='';composerStatus.textContent='';pendingManual=null;}
  document.querySelector('.chat-console').classList.add('chat-thread-open');
  $('chatConsoleEmpty').hidden=true;$('chatConsoleDetail').hidden=false;
- $('chatConsoleTitle').textContent=r.business||r.name||'عميل واتساب';
+ $('chatConsoleTitle').textContent=r.displayName||r.business||r.name||'عميل واتساب';
  $('chatConsolePhone').textContent='+'+phone;
  $('chatWhatsApp').href='https://wa.me/'+phone;
  $('chatConsoleHistory').replaceChildren(el('p','جاري تحميل المحادثة...','muted'));
@@ -145,11 +145,14 @@ async function openChat(r,quiet=false){
   activeChatMode=data.mode||'auto';renderChatMode();
   const log=$('chatConsoleHistory');log.replaceChildren();
   if(!data.history.length)log.append(el('p','لا يوجد سجل رسائل بعد.','muted'));
+  let day='';
   for(const m of data.history){
-   const bubble=el('div',m.body,'bubble '+m.direction);
-   const caption=(m.direction==='in'?'العميل':m.message_type==='human'?'فريق يوصل':'البوت')+' · '+date(m.created_at)+(m.delivery?' · '+(deliveryNames[m.delivery.status]||m.delivery.status):'');
-   bubble.append(el('small',caption));
-   log.append(bubble);
+   if(m.body==='[رسالة من فريق يوصل]')continue;
+   const dt=new Date(m.created_at),key=dt.toLocaleDateString('ar-PS');
+   if(key!==day){day=key;log.append(el('div',key,'chat-day'));}
+   const bubble=el('div',m.body,'bubble '+m.direction+(m.media_type==='reaction'?' reaction':''));
+   const caption=(m.direction==='out'&&m.message_type!=='human'?'البوت · ':'')+dt.toLocaleTimeString('ar-PS',{hour:'numeric',minute:'2-digit'})+(m.edited_at?' · تم التعديل':'')+(m.delivery?' · '+(deliveryNames[m.delivery.status]||m.delivery.status):'');
+   bubble.append(el('small',caption));log.append(bubble);
   }
   renderRatings(log,data.ratings);
   if(!quiet)log.scrollTop=log.scrollHeight;
@@ -177,7 +180,28 @@ $('chatToggle').addEventListener('click',async()=>{
 const chatBack=el('button','↩  المحادثات','secondary chat-thread-back');
 chatBack.type='button';
 chatBack.setAttribute('aria-label','العودة إلى قائمة المحادثات');
-$('chatConsoleDetail').prepend(chatBack);
+const header=$('chatConsoleDetail').querySelector('.card-heading');
+header.prepend(chatBack);
+const rename=el('button','تعديل الاسم','secondary chat-rename');rename.type='button';header.querySelector('div').append(rename);
+rename.addEventListener('click',async()=>{
+ const phone=activeChatPhone;if(!phone)return;const name=prompt('اسم جهة الاتصال', $('chatConsoleTitle').textContent);if(name===null)return;
+ try{await api('PATCH',{action:'rename_contact',phone,name});const row=chatRows.find(r=>r.phone===phone);if(row){row.displayName=name.trim();renderChats();if(activeChatPhone===phone)$('chatConsoleTitle').textContent=row.displayName||row.business||row.name||'عميل واتساب';}}catch(e){if(e.status===401)showLogin();else alert('تعذّر حفظ الاسم');}
+});
+const infoButton=el('button','ⓘ','secondary chat-info');infoButton.type='button';infoButton.setAttribute('aria-label','معلومات الأتمتة');header.append(infoButton);
+infoButton.addEventListener('click',()=>alert($('chatConsoleHint').textContent+'\nالردود النصية من لوحة التحكم متاحة خلال 24 ساعة من آخر رسالة واردة.'));
+const composer=el('form',undefined,'chat-composer'),composerInput=el('textarea'),composerSend=el('button','إرسال'),composerStatus=el('p','','statusline');
+composerInput.rows=1;composerInput.maxLength=4096;composerInput.placeholder='اكتب رسالة...';composerInput.setAttribute('aria-label','نص الرسالة');composerSend.type='submit';composer.append(composerInput,composerSend,composerStatus);$('chatConsoleDetail').append(composer);
+let pendingManual=null,sendingManual=false;
+composer.addEventListener('submit',async e=>{
+ e.preventDefault();const phone=activeChatPhone,text=composerInput.value.trim();if(!phone||!text||sendingManual)return;
+ if(!pendingManual||pendingManual.phone!==phone||pendingManual.text!==text)pendingManual={phone,text,id:crypto.randomUUID()};
+ sendingManual=true;composerSend.disabled=true;composerStatus.textContent='جاري الإرسال...';
+ try{const result=await api('POST',{action:'send_message',phone,text,request_id:pendingManual.id});if(activeChatPhone!==phone)return;
+ pendingManual=null;composerInput.value='';const row=chatRows.find(r=>r.phone===phone);if(row){row.mode='human';await openChat(row);}
+ composerStatus.textContent=result.delivery==='failed'?'تعذّر الإرسال. راجع حالة الرسالة.':result.delivery==='uncertain'?'حالة الإرسال غير مؤكدة. لا تكرر الرسالة قبل التحقق.':'تم تسجيل الرسالة.';
+ }catch(e){if(e.status===401)showLogin();else if(activeChatPhone===phone)composerStatus.textContent=e.status===409||e.status===429?e.message:'تعذّر تأكيد الإرسال؛ حاول بنفس النص للتحقق دون تكرار.';}
+ finally{sendingManual=false;composerSend.disabled=false;}
+});
 chatBack.addEventListener('click',()=>{
  activeChatPhone=null;
  document.querySelector('.chat-console').classList.remove('chat-thread-open');
