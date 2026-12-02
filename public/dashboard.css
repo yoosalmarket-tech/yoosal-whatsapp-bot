@@ -144,3 +144,45 @@ audio.chat-media{min-width:180px;width:min(250px,100%);height:42px}
  .chat-composer button:not(.chat-attach):not(.chat-record){padding:8px 10px;font-size:13px}
  .chat-composer textarea{padding:9px 8px}
 }
+
+/* Requests use the same message presentation as the conversations workspace. */
+[data-page="requests"] .layout>section,[data-page="requests"] #detail{min-width:0;max-width:100%}
+[data-page="requests"] .item{min-width:0;max-width:100%;align-items:center}
+[data-page="requests"] .item>div{min-width:0;flex:1 1 0;overflow:hidden;overflow-wrap:anywhere}
+[data-page="requests"] .item .tag{flex-shrink:0;max-width:42%;overflow:hidden;text-overflow:ellipsis}
+.request-back{display:none}
+.chat-thread-back.from-request{display:inline-flex}
+#detail .open-lead-chat{width:100%;margin:0 0 9px}
+#detail #chat{direction:ltr;gap:9px;background:#ede9df;max-height:420px;overscroll-behavior:contain}
+#detail #chat .bubble{width:fit-content;max-width:85%;align-self:flex-start;text-align:start;unicode-bidi:plaintext;direction:rtl;border-radius:12px 12px 12px 4px;line-height:1.65;overflow-wrap:anywhere}
+#detail #chat .bubble.out{align-self:flex-end;background:#f9dfd1;border-radius:12px 12px 4px 12px}
+#detail #chat .bubble small{font-size:11px;line-height:1.5;color:#626a81;white-space:normal}
+#detail #chat .bubble.reaction{font-size:20px;padding:3px 9px}
+#detail #chat .message-link{color:#1f5276;text-decoration:underline;overflow-wrap:anywhere;word-break:break-word}
+#detail #chat+.notice{font-size:11px;line-height:1.5;margin-top:8px}
+#detail .statusline:empty{display:none}
+@media(max-width:760px){
+ [data-page="requests"] .layout{grid-template-columns:minmax(0,1fr)}
+ [data-page="requests"] .layout>section{padding:14px;border-radius:18px}
+ [data-page="requests"]:not(.request-detail-open) .layout>section:nth-child(2){display:none}
+ [data-page="requests"].request-detail-open .layout>section:first-child{display:none}
+ [data-page="requests"] #list{max-height:none;overflow:visible}
+ [data-page="requests"] .filters{grid-template-columns:minmax(0,1fr) minmax(90px,35%);gap:8px}
+ [data-page="requests"] .filters>*{min-width:0;max-width:100%;font-size:16px;padding:10px}
+ [data-page="requests"] .item{padding:11px;gap:8px}
+ [data-page="requests"] .item small{font-size:11px}
+ [data-page="requests"] .item .tag{font-size:10px}
+ .request-back{display:inline-flex;align-items:center;min-height:36px;font-size:12px;padding:6px 10px;margin-bottom:12px}
+ #detail h2{margin-top:0;font-size:22px;overflow-wrap:anywhere}
+ #detail .details{font-size:13px;line-height:1.65}
+ #detail .fields{gap:10px}
+ #detail .fields input,#detail .fields textarea,#detail .fields select{min-width:0;max-width:100%;font-size:16px}
+ #detail .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
+ #detail .actions>*{min-width:0;text-align:center;font-size:12px;line-height:1.4;padding:9px 6px;min-height:38px;display:grid;place-items:center}
+ #detail .actions #whatsapp{grid-column:1/-1}
+ #detail #leadTakeoverState{font-size:11px;margin:6px 0}
+ #detail h3{font-size:16px;margin:16px 0 8px}
+ #detail .open-lead-chat{font-size:13px;padding:9px 10px}
+ #detail #chat{max-height:55dvh;padding:9px;gap:8px;border-radius:12px}
+ #detail #chat .bubble{font-size:14px;max-width:85%;padding:8px 10px}
+}
