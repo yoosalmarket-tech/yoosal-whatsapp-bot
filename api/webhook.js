@@ -7,10 +7,24 @@ async function db(path,method='GET',data,prefer){
  if(!r.ok)throw Error('Database HTTP '+r.status);
  const raw=await r.text();return raw?JSON.parse(raw):null;
 }
+function mediaFields(m){
+ const type=String(m.type||''); const media=['image','video','audio','document','sticker'].includes(type)?m[type]:null;
+ if(media&&/^\d{1,40}$/.test(String(media.id||'')))return {media_type:type,media_id:String(media.id),media_name:String(media.filename||'').slice(0,180)||null};
+ if(type==='contacts'||type==='contact'||Array.isArray(m.contacts)){
+  const contacts=Array.isArray(m.contacts)?m.contacts:[m.contact].filter(Boolean);
+  return {media_type:'contacts',contact_data:contacts.slice(0,20).map(x=>({name:String(x.name?.formatted_name||x.name?.first_name||x.name||'جهة اتصال').slice(0,180),phones:(Array.isArray(x.phones)?x.phones:[]).slice(0,10).map(p=>String(p.wa_id||p.phone||'').replace(/[^+0-9]/g,'').slice(0,22)).filter(Boolean)}))};
+ }
+ return {};
+}
+async function saveMedia(m,phone,direction){
+ const data=mediaFields(m);if(!Object.keys(data).length)return;
+ await db('yoosal_bot_history?event_id=eq.'+encodeURIComponent(m.id)+'&phone=eq.'+phone+'&direction=eq.'+direction,'PATCH',data,'return=minimal');
+}
 async function send(to,reply,outboxId){
  const base={messaging_product:'whatsapp',recipient_type:'individual',to,biz_opaque_callback_data:outboxId};
  let body={...base,type:'text',text:{body:reply.text}};
- if(reply.options.length){
+ if(reply.media){const {type,id,filename,voice}=reply.media;body={...base,type,[type]:{id,...(type==='document'&&filename?{filename}:{}),...(type==='audio'&&voice?{voice:true}:{}),...(['image','video','document'].includes(type)&&reply.text?{caption:reply.text}:{})}};}
+ else if(reply.options.length){
   const text={text:reply.text};
   body={...base,type:'interactive',interactive:reply.options.length<=3?{type:'button',body:text,action:{buttons:reply.options.map(o=>({type:'reply',reply:{id:o.id,title:o.label.slice(0,20)}}))}}:{type:'list',body:text,action:{button:'اختر من القائمة',sections:[{title:'وكالة يوصل',rows:reply.options.map(o=>({id:o.id,title:o.label.slice(0,24)}))}]}}};
  }
@@ -84,13 +98,13 @@ module.exports=async(req,res)=>{
      if(typeof echo.id==='string'&&typeof reaction.emoji==='string'&&reaction.emoji)await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body:reaction.emoji.slice(0,32),message_type:'human',media_type:'reaction',reply_to:typeof reaction.message_id==='string'?reaction.message_id.slice(0,250):null},'resolution=ignore-duplicates,return=minimal');
      continue;
     }
-    const labels={image:'صورة',video:'فيديو',audio:'رسالة صوتية',document:'مستند',sticker:'ملصق',location:'موقع',contacts:'جهة اتصال'};
+    const labels={image:'صورة',video:'فيديو',audio:'رسالة صوتية',document:'مستند',sticker:'ملصق',location:'موقع',contacts:'جهة اتصال',contact:'جهة اتصال'};
     const text=echo.text?.body||echo.image?.caption||echo.video?.caption||echo.document?.caption;
-    if(!text&&!labels[type])continue;
+    if(!text&&!labels[type]&&!Array.isArray(echo.contacts))continue;
     await db('rpc/yoosal_bot_set_mode','POST',{p_phone:recipient,p_mode:'human',p_reason:'manual_whatsapp_reply',p_actor:'whatsapp_business_app'});
     if(typeof echo.id==='string'&&echo.id.length<250){
      const existing=await db('yoosal_bot_outbox?meta_id=eq.'+encodeURIComponent(echo.id)+'&select=id&limit=1');
-     if(!existing?.length)await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body:String(text||'['+labels[type]+']').slice(0,4096),message_type:'human',media_type:labels[type]?type:null},'resolution=ignore-duplicates,return=minimal');
+     if(!existing?.length)await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body:String(text||'['+(labels[type]||'جهة اتصال')+']').slice(0,4096),message_type:'human',media_type:labels[type]?type:null,...mediaFields(echo)},'resolution=ignore-duplicates,return=minimal');
     }
     console.info('Manual WhatsApp message detected; chat paused');
    }
@@ -118,6 +132,7 @@ module.exports=async(req,res)=>{
      if(context.mode==='human'){
       const recorded=await db('rpc/yoosal_bot_human_inbound','POST',{...claim,p_in:inBody,p_type:String(m.type||'text').slice(0,30)});
       if(!recorded)throw Error('Human inbound not recorded');
+      await saveMedia(m,phone,'in').catch(()=>console.warn('Media metadata update failed'));
       continue;
      }
      const chosen=m.interactive?.button_reply?.id||m.interactive?.list_reply?.id;
@@ -150,6 +165,7 @@ module.exports=async(req,res)=>{
      result.state.numberedFallback=false;
      if(!['done','human'].includes(result.state.stage))result.state.expiresAt=Math.floor(Date.now()/1000)+300;else delete result.state.expiresAt;
      const outboxId=await db('rpc/yoosal_bot_prepare','POST',{...claim,p_state:result.state,p_reply:result.reply,p_in:inBody,p_type:String(m.type||'text').slice(0,30),p_lead:result.lead||null});
+     await saveMedia(m,phone,'in').catch(()=>console.warn('Media metadata update failed'));
      if(!outboxId){console.info('Auto dispatch suppressed by takeover');continue;}
      prepared=true;
      const prepareMs=Date.now()-started-claimMs;
@@ -184,3 +200,4 @@ module.exports.config={api:{bodyParser:false}};
 module.exports.validSignature=validSignature;
 module.exports.db=db;
 module.exports.send=send;
+module.exports.mediaFields=mediaFields;
