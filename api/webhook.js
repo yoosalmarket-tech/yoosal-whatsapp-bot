@@ -71,10 +71,26 @@ module.exports=async(req,res)=>{
    for(const echo of echoed){
     const recipient=String(echo.to||echo.recipient_id||'').replace(/^\+/,'');
     if(!/^\d{6,20}$/.test(recipient))continue;
+    const type=String(echo.type||'');
+    const edit=echo.edit||echo.edited_message||echo.protocol?.edited_message;
+    if(edit){
+     const target=edit.message_id||edit.id||echo.context?.id||echo.protocol?.key?.id;
+     const text=edit.text?.body||edit.message?.text?.body||echo.text?.body;
+     if(typeof target==='string'&&target.length<250&&typeof text==='string')await db('yoosal_bot_history?event_id=eq.'+encodeURIComponent(target)+'&direction=eq.out&phone=eq.'+recipient,'PATCH',{body:text.slice(0,4096),edited_at:new Date().toISOString()},'return=minimal');
+     continue;
+    }
+    if(type==='reaction'||echo.reaction){
+     const reaction=echo.reaction||{};
+     if(typeof echo.id==='string'&&typeof reaction.emoji==='string'&&reaction.emoji)await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body:reaction.emoji.slice(0,32),message_type:'human',media_type:'reaction',reply_to:typeof reaction.message_id==='string'?reaction.message_id.slice(0,250):null},'resolution=ignore-duplicates,return=minimal');
+     continue;
+    }
+    const labels={image:'صورة',video:'فيديو',audio:'رسالة صوتية',document:'مستند',sticker:'ملصق',location:'موقع',contacts:'جهة اتصال'};
+    const text=echo.text?.body||echo.image?.caption||echo.video?.caption||echo.document?.caption;
+    if(!text&&!labels[type])continue;
     await db('rpc/yoosal_bot_set_mode','POST',{p_phone:recipient,p_mode:'human',p_reason:'manual_whatsapp_reply',p_actor:'whatsapp_business_app'});
     if(typeof echo.id==='string'&&echo.id.length<250){
-     const body=String(echo.text?.body||echo.image?.caption||echo.video?.caption||'[رسالة من فريق يوصل]').slice(0,4096);
-     await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body,message_type:'human'},'resolution=ignore-duplicates,return=minimal');
+     const existing=await db('yoosal_bot_outbox?meta_id=eq.'+encodeURIComponent(echo.id)+'&select=id&limit=1');
+     if(!existing?.length)await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:echo.id,phone:recipient,direction:'out',body:String(text||'['+labels[type]+']').slice(0,4096),message_type:'human',media_type:labels[type]?type:null},'resolution=ignore-duplicates,return=minimal');
     }
     console.info('Manual WhatsApp message detected; chat paused');
    }
@@ -84,6 +100,12 @@ module.exports=async(req,res)=>{
     const ts=Number(m.timestamp);
     if(!Number.isSafeInteger(ts)||ts<=0)continue;
     const phone=m.from,token=crypto.randomUUID(),claim={p_phone:phone,p_id:m.id,p_ts:ts,p_token:token};
+    const profile=v.contacts?.find(x=>x.wa_id===phone)?.profile?.name;
+    if(typeof profile==='string'&&profile.trim())await db('yoosal_bot_contacts?on_conflict=phone','POST',{phone,profile_name:profile.trim().slice(0,150)},'resolution=merge-duplicates,return=minimal').catch(()=>{});
+    if(m.type==='reaction'){
+     if(m.reaction?.emoji)await db('yoosal_bot_history?on_conflict=event_id,direction','POST',{event_id:m.id,phone,direction:'in',body:String(m.reaction.emoji).slice(0,32),message_type:'reaction',media_type:'reaction',reply_to:typeof m.reaction.message_id==='string'?m.reaction.message_id.slice(0,250):null},'resolution=ignore-duplicates,return=minimal');
+     continue;
+    }
     const started=Date.now(),context=await db('rpc/yoosal_bot_claim_context','POST',claim),status=context.status;
     const claimMs=Date.now()-started;
     if(status==='duplicate'){console.info('Duplicate or stale inbound event ignored');continue;}
@@ -92,7 +114,7 @@ module.exports=async(req,res)=>{
     let prepared=false;
     try{
      const state=context.state||{};
-     const inBody=String(m.interactive?.button_reply?.title||m.interactive?.list_reply?.title||m.text?.body||'[وسائط غير نصية]').slice(0,4096);
+     const inBody=String(m.interactive?.button_reply?.title||m.interactive?.list_reply?.title||m.text?.body||m.image?.caption||m.video?.caption||m.document?.caption||({image:'[صورة]',video:'[فيديو]',audio:'[رسالة صوتية]',document:'[مستند]',sticker:'[ملصق]',location:'[موقع]'}[m.type])||'[وسائط غير نصية]').slice(0,4096);
      if(context.mode==='human'){
       const recorded=await db('rpc/yoosal_bot_human_inbound','POST',{...claim,p_in:inBody,p_type:String(m.type||'text').slice(0,30)});
       if(!recorded)throw Error('Human inbound not recorded');
