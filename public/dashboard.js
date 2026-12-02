@@ -7,7 +7,7 @@ const statusNames={new:'طلب جديد',contacted:'تم التواصل',closed:
 const date=v=>new Date(v).toLocaleString('ar-PS',{dateStyle:'short',timeStyle:'short'});
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 async function api(method='GET',body,path=''){const r=await fetch('/api/dashboard'+path,{method,credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||'Request failed');e.status=r.status;throw e;}return d;}
-function showLogin(){member=null;chatRows=[];activeChatPhone=null;activeChatMode='auto';leadMode='auto';$('chatIndex').replaceChildren();$('chatConsoleHistory').replaceChildren();$('chatConsoleEmpty').hidden=false;$('chatConsoleDetail').hidden=true;$('chatIndexStatus').textContent='';$('chatToggleStatus').textContent='';$('leadTakeoverState').textContent='';$('staffList').replaceChildren();$('staffForm').reset();$('staffState').textContent='';document.querySelectorAll('[data-owner-only]').forEach(e=>e.hidden=true);document.body.classList.remove('authenticated');$('sidebar').hidden=true;$('topbar').hidden=true;$('loginBrand').hidden=false;closeSidebar();currentPage='overview';$('recentRequests').replaceChildren();$('deliveryChart').replaceChildren();$('requestLegend').replaceChildren();$('requestTotal').textContent='0';botConfig=null;configDirty=false;$('botSettings').open=false;$('configEditor').hidden=true;$('responseFields').replaceChildren();$('serviceFields').replaceChildren();$('configState').textContent='';loaded=false;rows=[];selected=null;$('login').hidden=false;$('app').hidden=true;$('logout').hidden=true;$('password').value='';$('list').replaceChildren();$('chat').replaceChildren();$('alerts').replaceChildren();$('deliveryStats').replaceChildren();$('notes').value='';$('info').textContent='';$('details').textContent='';$('business').textContent='';$('detail').hidden=true;$('empty').hidden=false;}
+function showLogin(){document.querySelector('.chat-console').classList.remove('chat-thread-open');member=null;chatRows=[];activeChatPhone=null;activeChatMode='auto';leadMode='auto';$('chatIndex').replaceChildren();$('chatConsoleHistory').replaceChildren();$('chatConsoleEmpty').hidden=false;$('chatConsoleDetail').hidden=true;$('chatIndexStatus').textContent='';$('chatToggleStatus').textContent='';$('leadTakeoverState').textContent='';$('staffList').replaceChildren();$('staffForm').reset();$('staffState').textContent='';document.querySelectorAll('[data-owner-only]').forEach(e=>e.hidden=true);document.body.classList.remove('authenticated');$('sidebar').hidden=true;$('topbar').hidden=true;$('loginBrand').hidden=false;closeSidebar();currentPage='overview';$('recentRequests').replaceChildren();$('deliveryChart').replaceChildren();$('requestLegend').replaceChildren();$('requestTotal').textContent='0';botConfig=null;configDirty=false;$('botSettings').open=false;$('configEditor').hidden=true;$('responseFields').replaceChildren();$('serviceFields').replaceChildren();$('configState').textContent='';loaded=false;rows=[];selected=null;$('login').hidden=false;$('app').hidden=true;$('logout').hidden=true;$('password').value='';$('list').replaceChildren();$('chat').replaceChildren();$('alerts').replaceChildren();$('deliveryStats').replaceChildren();$('notes').value='';$('info').textContent='';$('details').textContent='';$('business').textContent='';$('detail').hidden=true;$('empty').hidden=false;}
 function showApp(){const first=!loaded;loaded=true;document.body.classList.add('authenticated');$('loginBrand').hidden=true;$('login').hidden=true;$('app').hidden=false;$('sidebar').hidden=false;$('topbar').hidden=false;$('logout').hidden=false;if(first)navigate('overview');}
 function render(){const q=$('search').value.trim().toLowerCase(),filter=$('filter').value;const list=$('list');list.replaceChildren();const filtered=rows.filter(r=>(!filter||r.status===filter)&&[r.name,r.business,r.phone,r.service].some(x=>String(x||'').toLowerCase().includes(q)));
 if(!filtered.length){list.append(el('p','ما في طلبات مطابقة.','muted'));return;}
@@ -131,6 +131,7 @@ async function loadChats(){
 }
 async function openChat(r,quiet=false){
  const phone=r.phone;activeChatPhone=phone;
+ document.querySelector('.chat-console').classList.add('chat-thread-open');
  $('chatConsoleEmpty').hidden=true;$('chatConsoleDetail').hidden=false;
  $('chatConsoleTitle').textContent=r.business||r.name||'عميل واتساب';
  $('chatConsolePhone').textContent='+'+phone;
@@ -172,6 +173,19 @@ $('chatToggle').addEventListener('click',async()=>{
   if(lead?.phone===phone){leadMode=result.mode;renderLeadTakeover();}
  }catch(e){if(e.status===401)showLogin();else $('chatToggleStatus').textContent='تعذّر تعديل المحادثة. حاول مرة ثانية.';}
  finally{$('chatToggle').disabled=false;}
+});
+const chatBack=el('button','↩  المحادثات','secondary chat-thread-back');
+chatBack.type='button';
+chatBack.setAttribute('aria-label','العودة إلى قائمة المحادثات');
+$('chatConsoleDetail').prepend(chatBack);
+chatBack.addEventListener('click',()=>{
+ activeChatPhone=null;
+ document.querySelector('.chat-console').classList.remove('chat-thread-open');
+ $('chatConsoleDetail').hidden=true;
+ $('chatConsoleEmpty').hidden=false;
+ $('chatConsoleHistory').replaceChildren();
+ renderChats();
+ $('reloadChats').focus({preventScroll:true});
 });
 $('reloadChats').addEventListener('click',loadChats);
 $('chatSearch').addEventListener('input',renderChats);
