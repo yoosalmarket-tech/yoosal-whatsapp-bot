@@ -85,6 +85,13 @@ module.exports=async(req,res)=>{
   const user=await auth('user',null,token),member=await access(user);if(!member){setSession(res,'',0);return res.status(401).json({error:'Login required'});}
   if(req.method==='GET'){
    const q=new URL(req.url,origin).searchParams,phone=q.get('phone');
+   if(q.get('view')==='typography'){
+    const rows=await db('yoosal_bot_typography?id=eq.1&select=css');
+    if(!rows[0]?.css)return res.status(404).json({error:'Typography unavailable'});
+    res.setHeader('Content-Type','text/css; charset=utf-8');
+    res.setHeader('Cache-Control','private, no-store');
+    return res.status(200).send(rows[0].css);
+   }
    if(q.has('media'))return await deliverMedia(res,q.get('media'));
    if(q.get('view')==='chats'){
     const [sessions,handoffs,history,leads,contacts]=await Promise.all([
