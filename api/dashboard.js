@@ -2,6 +2,7 @@ const {getConfig,validateConfig}=require('../bot.cjs');
 const {send}=require('./webhook.js');
 const ratingText='شكراً لتواصلك مع فريقنا 💛\nكم تقيّم الخدمة؟';
 const origin='https://yoosal-whatsapp-bot.vercel.app';
+const allowedOrigins=new Set([origin,'https://yoosal-whatsapp.vercel.app']);
 const cookie='__Host-yoosal_session';
 const statuses=['new','contacted','closed'];
 const base=()=>process.env.SUPABASE_URL?.replace(/\/$/,'');
@@ -39,7 +40,7 @@ module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Vary','Cookie');
  if(!base()||!authKey()||!adminEmail()||!process.env.SUPABASE_SERVICE_ROLE_KEY)return res.status(503).json({error:'Dashboard configuration required'});
  if(!['GET','POST','PATCH'].includes(req.method))return res.status(405).json({error:'Method not allowed'});
- if(req.method!=='GET'&&req.headers.origin!==origin)return res.status(403).json({error:'Origin not allowed'});
+ if(req.method!=='GET'&&!allowedOrigins.has(req.headers.origin))return res.status(403).json({error:'Origin not allowed'});
  try{
   const payload=req.method==='GET'?{}:await bodyOf(req);
   if(req.method==='POST'&&payload.action==='login'){
