@@ -57,25 +57,48 @@ module.exports=async(req,res)=>{
   if(req.method==='GET'){
    const q=new URL(req.url,origin).searchParams,phone=q.get('phone');
    if(q.get('view')==='chats'){
-    const [sessions,handoffs,history,leads]=await Promise.all([
+    const [sessions,handoffs,history,leads,contacts]=await Promise.all([
      db('yoosal_bot_sessions?select=phone,last_message_id&limit=1000'),
      db('yoosal_bot_handoffs?select=phone,mode,reason,updated_at&limit=1000'),
      db('yoosal_bot_history?select=phone,body,direction,created_at&order=created_at.desc&limit=1000'),
-     db('yoosal_bot_leads?select=phone,name,business,created_at&order=created_at.desc&limit=200')
+     db('yoosal_bot_leads?select=phone,name,business,created_at&order=created_at.desc&limit=200'),
+     db('yoosal_bot_contacts?select=phone,profile_name,display_name&limit=1000')
     ]);
     const byPhone=new Map();
     for(const session of sessions)byPhone.set(session.phone,{phone:session.phone,mode:'auto'});
     for(const h of handoffs)byPhone.set(h.phone,{...byPhone.get(h.phone),phone:h.phone,mode:h.mode,reason:h.reason,modeUpdatedAt:h.updated_at});
     for(const msg of history){const rec=byPhone.get(msg.phone)||{phone:msg.phone,mode:'auto'};if(!rec.lastAt){rec.lastAt=msg.created_at;rec.preview=msg.body;rec.direction=msg.direction;}byPhone.set(msg.phone,rec);}
     for(const lead of leads){const rec=byPhone.get(lead.phone)||{phone:lead.phone,mode:'auto'};if(!rec.business){rec.business=lead.business;rec.name=lead.name;}byPhone.set(lead.phone,rec);}
+    for(const contact of contacts){const rec=byPhone.get(contact.phone);if(rec){rec.displayName=contact.display_name||contact.profile_name||rec.business||rec.name;}}
     const chats=Array.from(byPhone.values()).sort((a,b)=>Number(b.mode==='human')-Number(a.mode==='human')||new Date(b.lastAt||b.modeUpdatedAt||0)-new Date(a.lastAt||a.modeUpdatedAt||0));
     return res.status(200).json({chats,limited:sessions.length===1000||history.length===1000||leads.length===200});
    }
    if(q.get('view')==='staff'){if(member.role!=='owner')return res.status(403).json({error:'Owner access required'});const staff=await db('yoosal_bot_staff?select='+staffFields+'&order=created_at.desc&limit=200');return res.status(200).json({staff});}
    if(q.get('view')==='config'){if(member.role!=='owner')return res.status(403).json({error:'Owner access required'});const rows=await db('yoosal_bot_config?id=eq.1&select=config');return res.status(200).json({config:getConfig(rows[0]?.config)});}
-   if(phone!==null){if(!/^\d{6,20}$/.test(phone))return res.status(400).json({error:'Invalid phone'});const history=await db('yoosal_bot_history?phone=eq.'+phone+'&select=event_id,direction,body,message_type,created_at&order=created_at.desc&limit=100');const outbox=await db('yoosal_bot_outbox?phone=eq.'+phone+'&select=event_id,status,error_code&order=created_at.desc&limit=100');const byEvent=new Map(outbox.map(x=>[x.event_id,x]));const handoff=await db('yoosal_bot_handoffs?phone=eq.'+phone+'&select=mode,reason,updated_at');const ratings=await db('yoosal_bot_ratings?phone=eq.'+phone+'&select=id,actor_name,reactivated_at,rating,rated_at,request_outbox_id,skip_reason&order=reactivated_at.desc&limit=20');const byOutbox=new Map(outbox.map(x=>[x.event_id,x.status]));return res.status(200).json({mode:handoff[0]?.mode||'auto',ratings:ratings.map(r=>({...r,survey_status:r.skip_reason||byOutbox.get('rating:'+r.id)||'unknown'})),history:history.reverse().map(m=>({...m,delivery:m.direction==='out'?byEvent.get(m.event_id)||null:null}))});}
+   if(phone!==null){if(!/^\d{6,20}$/.test(phone))return res.status(400).json({error:'Invalid phone'});const history=await db('yoosal_bot_history?phone=eq.'+phone+'&select=event_id,direction,body,message_type,created_at,edited_at,media_type,reply_to&order=created_at.desc&limit=100');const outbox=await db('yoosal_bot_outbox?phone=eq.'+phone+'&select=event_id,status,error_code&order=created_at.desc&limit=100');const byEvent=new Map(outbox.map(x=>[x.event_id,x]));const handoff=await db('yoosal_bot_handoffs?phone=eq.'+phone+'&select=mode,reason,updated_at');const ratings=await db('yoosal_bot_ratings?phone=eq.'+phone+'&select=id,actor_name,reactivated_at,rating,rated_at,request_outbox_id,skip_reason&order=reactivated_at.desc&limit=20');const byOutbox=new Map(outbox.map(x=>[x.event_id,x.status]));return res.status(200).json({mode:handoff[0]?.mode||'auto',ratings:ratings.map(r=>({...r,survey_status:r.skip_reason||byOutbox.get('rating:'+r.id)||'unknown'})),history:history.reverse().map(m=>({...m,delivery:m.direction==='out'?byEvent.get(m.event_id)||null:null}))});}
    const [leads,history,alerts,outbox]=await Promise.all([db('yoosal_bot_leads?select=message_id,phone,service,name,business,details,status,notes,created_at,updated_at&order=created_at.desc&limit=200'),db('yoosal_bot_sessions?select=phone&limit=1000'),member.role==='owner'?db('yoosal_bot_alerts?select=kind,code,created_at&order=created_at.desc&limit=20'):Promise.resolve([]),db('yoosal_bot_outbox?select=status&order=created_at.desc&limit=1000')]);
    return res.status(200).json({member,leads,conversations:history.length,alerts,delivery:outbox.reduce((a,x)=>(a[x.status]=(a[x.status]||0)+1,a),{}),limited:leads.length===200||history.length===1000});
+  }
+  if(req.method==='POST'&&payload.action==='send_message'){
+   const phone=String(payload.phone||''),message=String(payload.text||'').trim(),request=payload.request_id;
+   if(!/^\d{6,20}$/.test(phone)||!isUuid(request)||!message||message.length>4096)return res.status(400).json({error:'Invalid message'});
+   const result=await db('rpc/yoosal_bot_reserve_manual','POST',{p_phone:phone,p_request:request,p_text:message,p_actor:member.role+':'+user.id});
+   if(result.status==='duplicate')return res.status(200).json({ok:true,delivery:result.delivery});
+   if(result.status==='window_closed')return res.status(409).json({error:'انتهت نافذة الـ 24 ساعة. استخدم واتساب بزنس.'});
+   if(result.status==='rate_limited')return res.status(429).json({error:'انتظر قليلاً قبل إرسال المزيد.'});
+   if(result.status!=='reserved')return res.status(409).json({error:'Message request conflict'});
+   let delivery='uncertain',meta=null,code=null;
+   try{const outcome=await send(phone,{text:message,options:[]},result.outbox_id);meta=outcome.metaId||null;delivery=meta?'accepted':outcome.status>=400&&outcome.status<500&&outcome.status!==408?'failed':'uncertain';code=meta?null:String(outcome.code||'unknown');}catch(e){code='manual_dispatch_uncertain';}
+   await db('rpc/yoosal_bot_delivery','POST',{p_id:result.outbox_id,p_meta:meta,p_status:delivery,p_code:code});
+   return res.status(200).json({ok:true,delivery,mode:'human'});
+  }
+  if(req.method==='PATCH'&&payload.action==='rename_contact'){
+   const phone=String(payload.phone||''),name=String(payload.name||'').trim();
+   if(!/^\d{6,20}$/.test(phone)||name.length>150)return res.status(400).json({error:'Invalid contact'});
+   const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+   const response=await fetch(base()+'/rest/v1/yoosal_bot_contacts?on_conflict=phone',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({phone,display_name:name||null}),signal:AbortSignal.timeout(8000)});
+   if(!response.ok)throw Error('Contact update failed');
+   return res.status(200).json({ok:true});
   }
   if(req.method==='POST'&&payload.action==='create_staff'){
    if(member.role!=='owner')return res.status(403).json({error:'Owner access required'});
