@@ -129,9 +129,32 @@ async function loadChats(){
  }catch(e){if(e.status===401)showLogin();else $('chatIndexStatus').textContent='تعذّر تحميل المحادثات.';}
  finally{chatLoading=false;$('reloadChats').disabled=false;}
 }
+function linkified(container,value){
+ const text=String(value||''),pattern=/(https?:\/\/[^\s<>"']+|\+?\d(?:[\s-]?\d){7,15})(?!\d)/gi;let last=0;
+ for(const m of text.matchAll(pattern)){
+  container.append(document.createTextNode(text.slice(last,m.index)));const token=m[0],a=el('a',token,'message-link');
+  a.href=/^https?:\/\//i.test(token)?token:'tel:'+token.replace(/[^\d+]/g,'');a.dir='ltr';a.target='_blank';a.rel='noopener noreferrer';container.append(a);last=m.index+token.length;
+ }container.append(document.createTextNode(text.slice(last)));
+}
+function messageBody(bubble,m){
+ if(Array.isArray(m.contact_data)&&m.contact_data.length){
+  for(const contact of m.contact_data){const card=el('div',undefined,'shared-contact');card.append(el('strong',contact.name||'جهة اتصال'));for(const number of contact.phones||[]){const digits=String(number).replace(/\D/g,'');if(!/^\d{6,20}$/.test(digits))continue;const a=el('a','+'+digits,'message-link');a.href='https://wa.me/'+digits;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}bubble.append(card);}
+  return;
+ }
+ if(m.media_id&&/^\d{1,40}$/.test(m.media_id)){
+  const url='/api/dashboard?media='+encodeURIComponent(m.media_id);const mediaType=m.media_type;
+  if(['image','sticker','audio','video'].includes(mediaType)){
+   const item=el(mediaType==='image'||mediaType==='sticker'?'img':mediaType);
+   if(item.tagName==='IMG'){item.loading='lazy';item.alt=mediaType==='sticker'?'ملصق':'صورة';}
+   else{item.controls=true;item.preload='none';if(mediaType==='video')item.playsInline=true;}
+   item.className='chat-media';item.src=url;item.addEventListener('error',()=>{item.replaceWith(el('span','الوسائط غير متاحة حالياً','muted'));},{once:true});bubble.append(item);
+  }else{const a=el('a',m.media_name||'فتح المرفق','message-link');a.href=url;a.target='_blank';a.rel='noopener noreferrer';bubble.append(a);}
+  if(m.body&&!/^\[.*\]$/.test(m.body)){const caption=el('div');linkified(caption,m.body);bubble.append(caption);}
+ }else{linkified(bubble,m.body);}
+}
 async function openChat(r,quiet=false){
  const previousLog=$('chatConsoleHistory'),previousScroll=previousLog.scrollTop,wasAtBottom=previousLog.scrollHeight-previousLog.clientHeight-previousScroll<48;
- const phone=r.phone,changed=activeChatPhone!==phone;activeChatPhone=phone;if(changed){composerInput.value='';composerStatus.textContent='';pendingManual=null;}
+ const phone=r.phone,changed=activeChatPhone!==phone;activeChatPhone=phone;if(changed){composerInput.value='';composerStatus.textContent='';pendingManual=null;clearAttachment();}
  document.querySelector('.chat-console').classList.add('chat-thread-open');
  $('chatConsoleEmpty').hidden=true;$('chatConsoleDetail').hidden=false;
  $('chatConsoleTitle').textContent=r.displayName||r.business||r.name||'عميل واتساب';
@@ -151,7 +174,7 @@ async function openChat(r,quiet=false){
    if(m.body==='[رسالة من فريق يوصل]')continue;
    const dt=new Date(m.created_at),key=dt.toLocaleDateString('ar-PS');
    if(key!==day){day=key;log.append(el('div',key,'chat-day'));}
-   const bubble=el('div',m.body,'bubble '+m.direction+(m.media_type==='reaction'?' reaction':''));
+   const bubble=el('div',undefined,'bubble '+m.direction+(m.media_type==='reaction'?' reaction':''));messageBody(bubble,m);
    const caption=(m.direction==='out'&&m.message_type!=='human'?'البوت · ':'')+dt.toLocaleTimeString('ar-PS',{hour:'numeric',minute:'2-digit'})+(m.edited_at?' · تم التعديل':'')+(m.delivery?' · '+(deliveryNames[m.delivery.status]||m.delivery.status):'');
    bubble.append(el('small',caption));log.append(bubble);
   }
@@ -183,7 +206,7 @@ chatBack.type='button';
 chatBack.setAttribute('aria-label','العودة إلى قائمة المحادثات');
 const header=$('chatConsoleDetail').querySelector('.card-heading');
 header.prepend(chatBack);
-const rename=el('button','تعديل الاسم','secondary chat-rename');rename.type='button';header.querySelector('div').append(rename);
+const rename=el('button','✎','secondary chat-rename');rename.type='button';rename.setAttribute('aria-label','تعديل الاسم');rename.title='تعديل الاسم';$('chatConsoleTitle').after(rename);
 rename.addEventListener('click',async()=>{
  const phone=activeChatPhone;if(!phone)return;const name=prompt('اسم جهة الاتصال', $('chatConsoleTitle').textContent);if(name===null)return;
  try{await api('PATCH',{action:'rename_contact',phone,name});const row=chatRows.find(r=>r.phone===phone);if(row){row.displayName=name.trim();renderChats();if(activeChatPhone===phone)$('chatConsoleTitle').textContent=row.displayName||row.business||row.name||'عميل واتساب';}}catch(e){if(e.status===401)showLogin();else alert('تعذّر حفظ الاسم');}
@@ -192,19 +215,39 @@ const infoButton=el('button','ⓘ','secondary chat-info');infoButton.type='butto
 infoButton.addEventListener('click',()=>alert($('chatConsoleHint').textContent+'\nالردود النصية من لوحة التحكم متاحة خلال 24 ساعة من آخر رسالة واردة.'));
 const composer=el('form',undefined,'chat-composer'),composerInput=el('textarea'),composerSend=el('button','إرسال'),composerStatus=el('p','','statusline');
 composerInput.rows=1;composerInput.maxLength=4096;composerInput.placeholder='اكتب رسالة...';composerInput.setAttribute('aria-label','نص الرسالة');composerSend.type='submit';composer.append(composerInput,composerSend,composerStatus);$('chatConsoleDetail').append(composer);
-let pendingManual=null,sendingManual=false;
+let pendingManual=null,sendingManual=false,selectedAttachment=null,recorder=null,recordingStream=null;
+const attachmentButton=el('button','＋','secondary chat-attach'),voiceButton=el('button','🎙','secondary chat-record'),fileInput=el('input'),attachmentPreview=el('div',undefined,'attachment-preview');
+attachmentButton.type=voiceButton.type='button';attachmentButton.setAttribute('aria-label','إرفاق ملف');voiceButton.setAttribute('aria-label','تسجيل صوتي');
+fileInput.type='file';fileInput.hidden=true;fileInput.accept='image/jpeg,image/png,video/mp4,audio/ogg,audio/mpeg,audio/mp4,audio/aac,audio/amr,.pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
+composer.prepend(attachmentButton,voiceButton,fileInput);composer.append(attachmentPreview);attachmentPreview.hidden=true;
+function clearAttachment(){selectedAttachment=null;fileInput.value='';attachmentPreview.hidden=true;attachmentPreview.replaceChildren();if(recorder?.state==='recording')recorder.stop();recordingStream?.getTracks().forEach(t=>t.stop());}
+function setAttachment(file,voice=false){
+ if(!file||file.size>2500000){composerStatus.textContent='الحد الأقصى للمرفق 2.5 MB.';return;}
+ selectedAttachment={file,voice};pendingManual=null;attachmentPreview.hidden=false;const remove=el('button','×','secondary');remove.type='button';remove.setAttribute('aria-label','حذف المرفق');remove.onclick=()=>{clearAttachment();pendingManual=null;};attachmentPreview.replaceChildren(el('span',file.name),remove);
+}
+attachmentButton.onclick=()=>fileInput.click();fileInput.onchange=()=>setAttachment(fileInput.files[0]);
+voiceButton.onclick=async()=>{
+ if(recorder?.state==='recording'){recorder.stop();return;}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')){composerStatus.textContent='متصفحك لا يدعم تسجيل OGG مباشرة. أرفق ملفاً صوتياً بدلاً من ذلك.';return;}
+ const phone=activeChatPhone;
+ try{recordingStream=await navigator.mediaDevices.getUserMedia({audio:true});if(phone!==activeChatPhone){recordingStream.getTracks().forEach(t=>t.stop());return;}
+ const chunks=[];recorder=new MediaRecorder(recordingStream,{mimeType:'audio/ogg;codecs=opus'});recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onstop=()=>{recordingStream?.getTracks().forEach(t=>t.stop());voiceButton.textContent='🎙';if(activeChatPhone===phone)setAttachment(new File(chunks,'voice.ogg',{type:'audio/ogg'}),true);};recorder.start();voiceButton.textContent='■';composerStatus.textContent='جاري التسجيل… اضغط لإيقافه.';
+ }catch(e){recordingStream?.getTracks().forEach(t=>t.stop());composerStatus.textContent='تعذّر الوصول إلى الميكروفون.';}
+};
+async function attachmentPayload(item){if(!item)return undefined;const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(item.file);});return {data,mime:item.file.type,name:item.file.name,voice:item.voice};}
+
 composer.addEventListener('submit',async e=>{
- e.preventDefault();const phone=activeChatPhone,text=composerInput.value.trim();if(!phone||!text||sendingManual)return;
- if(!pendingManual||pendingManual.phone!==phone||pendingManual.text!==text)pendingManual={phone,text,id:crypto.randomUUID()};
+ e.preventDefault();const phone=activeChatPhone,text=composerInput.value.trim(),attachment=selectedAttachment;if(!phone||(!text&&!attachment)||sendingManual||recorder?.state==='recording')return;
+ if(!pendingManual||pendingManual.phone!==phone||pendingManual.text!==text||pendingManual.attachment!==attachment)pendingManual={phone,text,attachment,id:crypto.randomUUID()};
  sendingManual=true;composerSend.disabled=true;composerStatus.textContent='جاري الإرسال...';
- try{const result=await api('POST',{action:'send_message',phone,text,request_id:pendingManual.id});if(activeChatPhone!==phone)return;
- pendingManual=null;composerInput.value='';const row=chatRows.find(r=>r.phone===phone);if(row){row.mode='human';await openChat(row);}
+ try{const request= pendingManual.id,media=await attachmentPayload(attachment);if(activeChatPhone!==phone)return;const result=await api('POST',{action:'send_message',phone,text,request_id:request,attachment:media});if(activeChatPhone!==phone)return;
+ pendingManual=null;composerInput.value='';clearAttachment();const row=chatRows.find(r=>r.phone===phone);if(row){row.mode='human';await openChat(row);}
  composerStatus.textContent=result.delivery==='failed'?'تعذّر الإرسال. راجع حالة الرسالة.':result.delivery==='uncertain'?'حالة الإرسال غير مؤكدة. لا تكرر الرسالة قبل التحقق.':'تم تسجيل الرسالة.';
  }catch(e){if(e.status===401)showLogin();else if(activeChatPhone===phone)composerStatus.textContent=e.status===409||e.status===429?e.message:'تعذّر تأكيد الإرسال؛ حاول بنفس النص للتحقق دون تكرار.';}
  finally{sendingManual=false;composerSend.disabled=false;}
 });
 chatBack.addEventListener('click',()=>{
- activeChatPhone=null;
+ activeChatPhone=null;clearAttachment();
  document.querySelector('.chat-console').classList.remove('chat-thread-open');
  $('chatConsoleDetail').hidden=true;
  $('chatConsoleEmpty').hidden=false;
