@@ -70,3 +70,24 @@ body{font-family:'Thmanyah UI','Thmanyah Sans',Cairo,Tahoma,Arial,sans-serif}h1,
  #chatConsoleDetail>.notice:last-child{font-size:10px;line-height:1.45;padding:7px 14px;background:#fff}
  body:has([data-page="chats"]:not([hidden]) .chat-thread-open){overflow:hidden}
 }
+
+/* Constrain intrinsic grid widths in RTL, including long unbroken chat previews. */
+.list{grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%}
+.chat-index .item{min-width:0;max-width:100%;overflow:hidden}
+.chat-index .item>div{flex:1 1 0;min-width:0;overflow:hidden}
+.chat-index .item strong,.chat-index .item>div>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){
+ html,body{max-width:100%;overflow-x:clip}
+ .authenticated main{width:100%;max-width:100%;min-width:0}
+ #app,[data-page],.chat-console,.chat-index,.chat-console-detail{min-width:0;max-width:100%}
+ .sidebar{width:min(290px,calc(100vw - 32px));visibility:hidden;pointer-events:none}
+ .sidebar.open{visibility:visible;pointer-events:auto}
+ .chat-index .list{width:100%;overflow:hidden;grid-template-columns:minmax(0,1fr)}
+ .chat-index .card-heading>div,.page-heading>div:first-child{min-width:0;overflow-wrap:anywhere}
+ .chat-index .filters>*,.chat-index .card-heading>*{min-width:0;max-width:100%}
+ .chat-index .card-heading button{flex-shrink:0}
+ .chat-index .item .tag{max-width:45%;overflow:hidden;text-overflow:ellipsis}
+ .topbar{width:100%;max-width:100%;min-width:0}
+ .topbar .breadcrumb{min-width:0}
+ .topbar .website-link{flex-shrink:0}
+}
